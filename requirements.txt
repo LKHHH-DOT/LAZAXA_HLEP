@@ -1,0 +1,27 @@
+# Kaelo Local Deploy — Python Dependencies
+# Python 3.11+ required
+# Install: pip install -r requirements.txt
+
+# ---- Web Framework ----
+fastapi==0.136.3
+uvicorn==0.51.0
+python-multipart==0.0.32
+
+# ---- HTTP Client ----
+requests==2.34.2
+httpx==0.28.0
+
+# ---- Data Processing ----
+numpy==2.4.6
+
+# ---- Database ----
+PyMySQL==1.2.0
+
+# ---- Vector DB & Embeddings (optional, for RAG) ----
+qdrant-client==1.19.0
+fastembed==0.8.0
+onnxruntime==1.26.0
+
+# ---- Utilities ----
+python-dotenv==1.0.1
+pydantic==2.10.0

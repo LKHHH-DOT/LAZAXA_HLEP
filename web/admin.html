@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>本地语音 RAG 助理 · 多知识库</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg-grad-1: #6d5b4b; --bg-grad-2: #a67c52;
+    --card-bg: #fff; --chat-bg: #fdfbf7;
+    --text: #333; --text-muted: #999; --text-light: #aaa;
+    --border: #ece5da; --accent: #a67c52; --accent-dark: #6d5b4b;
+    --btn-danger: #c0392b; --btn-success: #4caf50; --btn-warn: #e6a817;
+    --src-bg: #f7f4ef; --src-bg-hover: #f0e9dd;
+    --danger-bg: #fdf0ee; --danger-border: #f0c9c2;
+  }
+  body.dark {
+    --card-bg: #2a2a2e; --chat-bg: #1e1e22; --text: #e0e0e0; --text-muted: #888; --text-light: #666;
+    --border: #3a3a3e; --src-bg: #2a2a2e; --src-bg-hover: #333;
+    --danger-bg: #2a1e1c; --danger-border: #4a2a26;
+    --bg-grad-1: #1a1a1e; --bg-grad-2: #2a2a2e;
+  }
+  body {
+    font-family: "Microsoft YaHei", system-ui, sans-serif;
+    background: linear-gradient(135deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%);
+    min-height:100vh; display:flex; justify-content:center; align-items:center;
+    transition: background .3s;
+  }
+  .card {
+    background:var(--card-bg); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,.25);
+    width:min(540px, 96vw); padding:20px 22px 14px; transition: background .3s;
+  }
+  /* 头部 */
+  .header { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+  .avatar {
+    width:54px; height:54px; border-radius:50%; flex-shrink:0;
+    background:linear-gradient(135deg,var(--accent-dark),var(--accent));
+    display:flex; align-items:center; justify-content:center; font-size:26px; color:#fff;
+    box-shadow:0 6px 16px rgba(109,91,75,.4);
+  }
+  .avatar.speaking { animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.12)} }
+  .header-text { flex:1; min-width:0; }
+  h1 { font-size:17px; color:var(--text); }
+  .sub { font-size:11px; color:var(--text-muted); }
+  .header-actions { display:flex; gap:6px; }
+  .icon-btn {
+    background:none; border:1px solid var(--border); border-radius:8px;
+    width:32px; height:32px; cursor:pointer; font-size:14px; color:var(--text-muted);
+    display:flex; align-items:center; justify-content:center; transition: all .2s;
+  }
+  .icon-btn:hover { background:var(--src-bg-hover); color:var(--text); }
+  /* 知识库切换 */
+  .kb-switch { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+  .kb-chip {
+    display:flex; align-items:center; gap:6px; padding:6px 12px; border-radius:10px;
+    border:1px solid var(--border); background:var(--chat-bg); cursor:pointer;
+    font-size:13px; color:var(--text-muted); transition: all .2s;
+  }
+  .kb-chip.active { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  .kb-chip:hover:not(.active) { background:var(--src-bg-hover); color:var(--text); }
+  .kb-chip .chip-size { font-size:10px; opacity:.7; }
+  /* 快捷问题 */
+  .quick-questions { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+  .qq-chip {
+    font-size:11px; padding:4px 10px; border-radius:14px; border:1px solid var(--border);
+    background:var(--chat-bg); color:var(--text-muted); cursor:pointer; transition: all .2s;
+  }
+  .qq-chip:hover { background:var(--src-bg-hover); color:var(--accent); border-color:var(--accent); }
+  /* 状态栏 */
+  .statusbar {
+    display:flex; justify-content:space-between; align-items:center;
+    background:var(--chat-bg); border-radius:10px; padding:5px 12px; font-size:12px; color:var(--text-muted); margin-bottom:8px;
+  }
+  .dot { width:8px; height:8px; border-radius:50%; background:#ccc; display:inline-block; margin-right:6px; }
+  .dot.on { background:var(--btn-success); }
+  .health-badge { font-size:10px; padding:1px 6px; border-radius:4px; margin-left:4px; font-weight:600; }
+  .health-badge.GOOD { background:#e8f5e9; color:#2e7d32; }
+  .health-badge.FAIR { background:#fff8e1; color:#f57c00; }
+  .health-badge.NEEDS_ATTENTION { background:#fce4ec; color:#c62828; }
+  body.dark .health-badge.GOOD { background:#1b3a1e; color:#66bb6a; }
+  body.dark .health-badge.FAIR { background:#3d2e05; color:#ffa726; }
+  body.dark .health-badge.NEEDS_ATTENTION { background:#3d1518; color:#ef5350; }
+  /* 管理面板 */
+  .kb-panel { background:var(--chat-bg); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:8px; }
+  .kb-tabs { display:flex; gap:4px; margin-bottom:10px; }
+  .kb-tab {
+    flex:1; padding:6px; border:none; border-radius:8px; cursor:pointer; font-size:12px;
+    background:transparent; color:var(--text-muted); border:1px solid transparent;
+  }
+  .kb-tab.active { background:var(--card-bg); color:var(--accent-dark); border-color:var(--border); font-weight:600; }
+  .kb-tab:hover { color:var(--text); }
+  .kb-close { background:none; border:none; font-size:14px; cursor:pointer; color:var(--text-light); }
+  .kb-tip { font-size:11px; color:var(--text-light); margin-bottom:8px; }
+  .stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+  .stat-card { background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:8px 6px; text-align:center; }
+  .stat-val { font-size:20px; font-weight:700; color:var(--accent-dark); }
+  .stat-label { font-size:10px; color:var(--text-light); }
+  body.dark .stat-val { color:var(--accent); }
+  .kb-item { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:8px; font-size:12px; gap:8px; cursor:pointer; }
+  .kb-item:hover { background:var(--src-bg-hover); }
+  .kb-item:nth-child(odd){ background:var(--src-bg); }
+  .kb-item .src-name { color:var(--text); word-break:break-all; flex:1; }
+  .kb-item .src-count { color:var(--text-light); white-space:nowrap; }
+  .kb-del { background:var(--btn-danger); color:#fff; border:none; border-radius:6px; padding:3px 10px; font-size:11px; cursor:pointer; flex-shrink:0; }
+  .kb-del:hover { opacity:.85; }
+  .kb-empty { font-size:12px; color:var(--text-light); text-align:center; padding:8px; }
+  .doc-preview { background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:8px; margin:4px 0 8px; max-height:200px; overflow-y:auto; font-size:12px; line-height:1.5; }
+  .doc-preview-chunk { padding:4px 0; border-bottom:1px dashed var(--border); }
+  .doc-preview-chunk:last-child { border:none; }
+  /* 聊天区 */
+  .chat { height:340px; overflow-y:auto; background:var(--chat-bg); border-radius:12px; padding:14px; margin-bottom:8px; scroll-behavior:smooth; }
+  .msg { margin-bottom:10px; display:flex; flex-direction:column; }
+  .who { font-size:11px; color:var(--text-light); margin-bottom:3px; }
+  .bubble { max-width:88%; padding:9px 13px; border-radius:14px; font-size:14px; line-height:1.55; word-break:break-word; white-space:pre-wrap; }
+  .user { align-items:flex-end; }
+  .user .bubble { background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .assistant { align-items:flex-start; }
+  .assistant .bubble { background:var(--card-bg); border:1px solid var(--border); color:var(--text); border-bottom-left-radius:4px; }
+  .thinking { color:var(--text-light); font-size:12px; font-style:italic; }
+  .retrieved-sources { margin-top:6px; }
+  .retrieved-toggle {
+    font-size:11px; color:var(--text-light); cursor:pointer; user-select:none;
+    display:flex; align-items:center; gap:4px;
+  }
+  .retrieved-toggle:hover { color:var(--accent); }
+  .retrieved-list { margin-top:4px; display:none; }
+  .retrieved-list.show { display:block; }
+  .retrieved-item { font-size:11px; color:var(--text-muted); padding:3px 0; border-left:2px solid var(--border); padding-left:8px; margin:2px 0; line-height:1.4; }
+  .retrieved-item .rs-rank { color:var(--accent); font-weight:600; margin-right:4px; }
+  .retrieved-item .rs-src { color:var(--text-light); cursor:pointer; text-decoration:underline dotted; }
+  .retrieved-item .rs-src:hover { color:var(--accent); }
+  .retrieved-item .rs-score { color:var(--btn-warn); font-size:10px; }
+  .msg-actions { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
+  .msg-btn {
+    font-size:12px; padding:4px 10px; border-radius:8px; border:1px solid var(--border);
+    background:var(--chat-bg); cursor:pointer; color:var(--text-muted); transition: all .2s;
+  }
+  .msg-btn.danger { background:var(--danger-bg); border-color:var(--danger-border); color:var(--btn-danger); }
+  .msg-btn:hover { opacity:.85; }
+  .msg-btn:disabled { opacity:.5; cursor:default; }
+  .controls { display:flex; gap:8px; }
+  .input-row { display:flex; gap:8px; margin-bottom:8px; }
+  .input-row input {
+    flex:1; padding:10px 14px; border:1px solid var(--border); border-radius:12px;
+    font-size:14px; background:var(--chat-bg); color:var(--text); outline:none;
+    transition:border-color .2s;
+  }
+  .input-row input:focus { border-color:var(--accent); }
+  .input-row input::placeholder { color:var(--text-light); }
+  .btn.send {
+    flex:0 0 auto; width:56px; padding:0; background:var(--accent);
+    font-size:18px; border-radius:12px;
+  }
+  .btn {
+    flex:1; padding:12px 10px; border:none; border-radius:12px; cursor:pointer;
+    font-size:15px; font-weight:600; color:#fff; transition:transform .1s, opacity .2s;
+  }
+  .btn:active { transform:scale(.97); }
+  .btn.mic { background:var(--accent); }
+  .btn.mic.rec { background:var(--btn-danger); }
+  .btn.upload { flex:0 0 auto; background:#8a9a5b; width:48px; font-size:16px; }
+  .btn.clear { flex:0 0 auto; background:#b0a898; width:48px; font-size:16px; }
+  .hint { text-align:center; font-size:11px; color:var(--text-light); margin-top:8px; }
+  .validate-btn { margin:8px 0; }
+  .validate-report { font-size:12px; line-height:1.6; }
+  .validate-section { margin:6px 0; }
+  .validate-section h4 { font-size:12px; color:var(--accent-dark); margin-bottom:3px; }
+  body.dark .validate-section h4 { color:var(--accent); }
+  .validate-issue { padding:2px 0; color:var(--text-muted); font-size:11px; }
+  .validate-ok { color:var(--btn-success); font-size:12px; }
+  /* 删除确认弹窗 */
+  .modal-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:999;
+    display:none; align-items:center; justify-content:center; padding:16px;
+  }
+  .modal-overlay.show { display:flex; }
+  .modal {
+    background:var(--card-bg); border-radius:16px; width:min(420px, 94vw);
+    padding:20px; box-shadow:0 20px 60px rgba(0,0,0,.4); animation:modalIn .18s ease-out;
+  }
+  @keyframes modalIn { from{transform:translateY(12px);opacity:0} to{transform:none;opacity:1} }
+  .modal h3 { font-size:16px; color:var(--text); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .modal-info { font-size:13px; color:var(--text); line-height:1.7; margin-bottom:8px; }
+  .modal-info .kv { color:var(--text-muted); font-size:12px; }
+  .modal-warnings {
+    background:var(--danger-bg); border:1px solid var(--danger-border);
+    border-radius:10px; padding:10px 12px; margin:10px 0; max-height:180px; overflow-y:auto;
+  }
+  .modal-warnings .warn-title { font-size:12px; font-weight:600; color:var(--btn-danger); margin-bottom:6px; }
+  .modal-warnings .warn-item { font-size:11px; color:var(--text-muted); padding:3px 0; border-bottom:1px dashed var(--danger-border); }
+  .modal-warnings .warn-item:last-child { border:none; }
+  .modal-actions { display:flex; gap:8px; margin-top:16px; }
+  .modal-btn {
+    flex:1; padding:10px; border:none; border-radius:10px; cursor:pointer;
+    font-size:14px; font-weight:600; transition: all .15s;
+  }
+  .modal-btn:hover { opacity:.88; }
+  .modal-btn.cancel { background:var(--src-bg-hover); color:var(--text); border:1px solid var(--border); }
+  .modal-btn.danger { background:var(--btn-danger); color:#fff; }
+  .modal-btn:disabled { opacity:.5; cursor:default; }
+  @media (max-width:480px) {
+    .card { width:100vw; min-height:100vh; border-radius:0; padding:14px 12px; }
+    .chat { height:52vh; }
+  }
+  /* 台账 */
+  .ledger-empty { font-size:12px; color:var(--text-light); text-align:center; padding:8px; }
+  .ledger-row {
+    display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px;
+    font-size:12px; border-bottom:1px solid var(--border);
+  }
+  .ledger-row:nth-child(even){ background:var(--src-bg); }
+  .ledger-row .lg-kb { width:70px; color:var(--accent-dark); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ledger-row .lg-file { flex:1; color:var(--text); word-break:break-all; min-width:0; }
+  .ledger-row .lg-count { color:var(--text-light); white-space:nowrap; }
+  .ledger-row .lg-time { color:var(--text-light); font-size:11px; white-space:nowrap; }
+  .ledger-row .lg-status { font-size:10px; padding:1px 6px; border-radius:4px; font-weight:600; }
+  .ledger-row .lg-status.active { background:#e8f5e9; color:#2e7d32; }
+  .ledger-row .lg-status.removed { background:#fce4ec; color:#c62828; }
+  body.dark .ledger-row .lg-status.active { background:#1b3a1e; color:#66bb6a; }
+  body.dark .ledger-row .lg-status.removed { background:#3d1518; color:#ef5350; }
+  /* 高亮 */
+  .hl-form { background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:8px; margin-bottom:10px; display:flex; flex-direction:column; gap:6px; }
+  .hl-form input, .hl-form textarea, .hl-form select {
+    border:1px solid var(--border); border-radius:6px; padding:4px 8px; font-size:12px;
+    background:var(--chat-bg); color:var(--text); width:100%; box-sizing:border-box;
+  }
+  .hl-form textarea { resize:vertical; min-height:40px; font-family:inherit; }
+  .hl-form-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .hl-form-row input { flex:1; min-width:80px; }
+  .hl-form-row select { width:110px; }
+  .hl-form-row .msg-btn { flex:0 0 auto; }
+  .hl-item {
+    background:var(--card-bg); border:1px solid var(--border); border-radius:8px;
+    padding:8px 10px; margin-bottom:8px; font-size:12px;
+  }
+  .hl-item-head { display:flex; align-items:center; gap:8px; }
+  .hl-item-level { font-weight:700; }
+  .hl-item-title { flex:1; font-weight:600; color:var(--text); word-break:break-all; cursor:pointer; }
+  .hl-item-title:hover { color:var(--accent); }
+  .hl-item-cat { font-size:10px; padding:1px 6px; border-radius:4px; background:var(--src-bg-hover); color:var(--accent-dark); }
+  body.dark .hl-item-cat { color:var(--accent); }
+  .hl-item-tags { font-size:11px; color:var(--text-light); }
+  .hl-item-content { margin-top:5px; color:var(--text-muted); line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .hl-item-src { margin-top:4px; font-size:11px; color:var(--text-light); }
+  .hl-item-actions { margin-top:6px; display:flex; gap:6px; }
+  .hl-item-actions .msg-btn { padding:2px 10px; font-size:11px; }
+  /* 历史弹窗 */
+  .modal-wide { width:min(560px, 94vw); }
+  .history-list { max-height:340px; overflow-y:auto; margin:8px 0; }
+  .history-session {
+    border:1px solid var(--border); border-radius:8px; margin-bottom:8px; cursor:pointer;
+    background:var(--chat-bg); overflow:hidden;
+  }
+  .history-session:hover { border-color:var(--accent); }
+  .hs-head {
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    padding:6px 10px; background:var(--src-bg); font-size:12px;
+  }
+  .hs-kb { font-weight:600; color:var(--accent-dark); }
+  body.dark .hs-kb { color:var(--accent); }
+  .hs-time { color:var(--text-light); font-size:11px; }
+  .hs-preview {
+    padding:6px 10px; font-size:12px; color:var(--text-muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;
+  }
+  .hs-body { padding:0 10px 8px; max-height:0; overflow:hidden; transition:max-height .2s; }
+  .hs-body.open { max-height:420px; overflow-y:auto; }
+  .hs-msg { padding:5px 0; font-size:12px; line-height:1.5; border-bottom:1px dashed var(--border); }
+  .hs-msg:last-child { border:none; }
+  .hs-msg .hs-role { font-weight:600; margin-right:6px; }
+  .hs-msg.user .hs-role { color:var(--accent); }
+  .hs-msg.assistant .hs-role { color:var(--btn-success); }
+  .hs-msg .hs-src { font-size:11px; color:var(--text-light); display:block; margin-top:3px; }
+  .history-empty { font-size:12px; color:var(--text-light); text-align:center; padding:20px; }
+  /* 设置面板 */
+  .settings-form { display:flex; flex-direction:column; gap:6px; }
+  .settings-form label { font-size:11px; color:var(--text-muted); margin-top:4px; }
+  .settings-form input, .settings-form select {
+    border:1px solid var(--border); border-radius:6px; padding:5px 8px; font-size:12px;
+    background:var(--chat-bg); color:var(--text); width:100%; box-sizing:border-box;
+  }
+  .settings-form input:focus { border-color:var(--accent); outline:none; }
+  .settings-actions { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .settings-status { font-size:11px; color:var(--text-muted); }
+  .settings-status.ok { color:var(--btn-success); }
+  .settings-status.err { color:var(--btn-danger); }
+  .settings-current {
+    margin-top:10px; font-size:11px; color:var(--text-light); line-height:1.6;
+    background:var(--src-bg); border-radius:8px; padding:8px; word-break:break-all;
+  }
+  /* API Key 独立面板 */
+  .apikey-box { margin-top:14px; border-top:1px solid var(--border); padding-top:10px; }
+  .apikey-toggle {
+    border:1px solid var(--btn-warn); color:var(--btn-warn); background:var(--chat-bg);
+    border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer;
+  }
+  .apikey-toggle:hover { background:#fff8e1; }
+  body.dark .apikey-toggle:hover { background:#3d2e05; }
+  .apikey-state { font-size:11px; color:var(--text-muted); margin-left:8px; }
+  .apikey-panel {
+    margin-top:10px; background:var(--src-bg); border:1px solid var(--border);
+    border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px;
+  }
+  .kp-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .kp-row label { font-size:11px; color:var(--text-muted); width:100%; }
+  .kp-row input {
+    flex:1; min-width:180px; border:1px solid var(--border); border-radius:6px;
+    padding:5px 8px; font-size:12px; background:var(--card-bg); color:var(--text);
+  }
+  .kp-row input:focus { border-color:var(--accent); outline:none; }
+  .kp-row .msg-btn.danger { background:var(--btn-danger); color:#fff; border:none; }
+  /* 管理页上传区 */
+  .admin-upload { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .admin-upload-hint { font-size:11px; color:var(--text-light); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="header">
+    <div class="avatar" id="avatar">🧠</div>
+    <div class="header-text">
+      <h1 id="name">知识库管理</h1>
+      <div class="sub" id="sub">文档 / 健康 / 质检 / 台账 / 高亮 / 设置</div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="apikeyBtn" title="API Key 管理" style="color:var(--btn-warn);font-size:16px;">🔑</button>
+      <button class="icon-btn" id="themeBtn" title="深色模式">🌙</button>
+      <button class="icon-btn" id="homeBtn" title="返回聊天" style="font-size:16px;">💬</button>
+    </div>
+  </div>
+
+  <!-- 知识库切换（管理用） -->
+  <div class="kb-switch" id="kbSwitch"></div>
+
+  <div class="kb-panel" id="kbPanel">
+    <div class="kb-tabs">
+      <button class="kb-tab active" data-tab="docs">📚 文档</button>
+      <button class="kb-tab" data-tab="stats">📊 健康</button>
+      <button class="kb-tab" data-tab="check">🔍 质检</button>
+      <button class="kb-tab" data-tab="ledger">🗂️ 台账</button>
+      <button class="kb-tab" data-tab="hl">⭐ 高亮</button>
+      <button class="kb-tab" data-tab="profile">👤 我的档案</button>
+      <button class="kb-tab" data-tab="apikey">🔑 API 密钥</button>
+    </div>
+    <div id="tab-docs" class="kb-tab-content">
+      <div class="kb-tip">同名文档再次上传=整体替换旧版本；点击文档名可预览内容；删除不可恢复。</div>
+      <div class="admin-upload">
+        <button class="msg-btn" id="adminUploadBtn">📄 上传文档到当前库</button>
+        <span class="admin-upload-hint" id="adminUploadHint"></span>
+        <span>知识库 <span id="kbSize">-</span> 块 <span class="health-badge" id="healthBadge"></span></span>
+        <input type="file" id="adminFileInput" accept=".md,.txt" style="display:none" />
+      </div>
+      <div id="kbList"></div>
+    </div>
+    <div id="tab-stats" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">知识库健康指标实时统计</div>
+      <div id="kbStats"></div>
+    </div>
+    <div id="tab-check" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">AI 校验：规则检查 + 事实核查 + 金标测试（调用 DeepSeek，耗时约 30 秒）</div>
+      <button class="msg-btn validate-btn" id="validateBtn">🔍 开始校验</button>
+      <div id="validateReport"></div>
+    </div>
+    <div id="tab-ledger" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">全部知识库的文档台账：上传/替换/删除自动记录（MySQL 持久化）。</div>
+      <div id="ledgerList"></div>
+    </div>
+    <div id="tab-hl" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">⭐ 高亮知识库：学习重点 / 重要摘录 / 关键链接 / 待办（MySQL 持久化）。</div>
+      <div class="hl-form" id="hlForm">
+        <input id="hlTitle" placeholder="标题 *" maxlength="200" />
+        <textarea id="hlContent" placeholder="内容 / 摘录 / 说明" rows="2"></textarea>
+        <div class="hl-form-row">
+          <input id="hlCategory" placeholder="分类（默认 通用）" maxlength="50" list="hlCatList" />
+          <datalist id="hlCatList"></datalist>
+          <input id="hlTags" placeholder="标签，逗号分隔" maxlength="255" />
+          <select id="hlLevel" title="重要级别">
+            <option value="5">🔴 5 最重要</option>
+            <option value="4">🟠 4 重要</option>
+            <option value="3" selected>🟡 3 普通</option>
+            <option value="2">🟢 2 一般</option>
+            <option value="1">⚪ 1 次要</option>
+          </select>
+          <input id="hlSource" placeholder="来源（文档/链接/项目）" maxlength="200" />
+          <button class="msg-btn" id="hlSave">➕ 保存</button>
+        </div>
+      </div>
+      <div id="hlList"></div>
+    </div>
+    <div id="tab-profile" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">👤 我的档案：性格/背景/想法等个人信息。存于 MySQL，已纳入 AI 检索（来源标 [mysql]），问答时会被引用。</div>
+      <div class="profile-form">
+        <div class="kp-row">
+          <input id="pfField" placeholder="档案项（如 性格/背景/目标）" maxlength="50" />
+          <select id="pfVis" title="可见性">
+            <option value="private">🔒 私有</option>
+            <option value="sensitive">🛡️ 敏感</option>
+          </select>
+        </div>
+        <textarea id="pfContent" placeholder="内容描述…" rows="3"></textarea>
+        <div class="kp-row">
+          <button class="msg-btn" id="pfSave">➕ 保存档案</button>
+          <span class="settings-status" id="pfStatus"></span>
+        </div>
+      </div>
+      <div id="pfList"></div>
+    </div>
+    <div id="tab-apikey" class="kb-tab-content" style="display:none">
+      <div class="kb-tip">🔑 对外 API 密钥：生成后别人凭 Key 通过 <b>POST /api/v1/chat</b> 接口了解你（基于你的知识库/高亮/档案回答）。Key 只在创建时显示一次，请立即复制保存。</div>
+      <div class="hl-form" id="apiKeyForm">
+        <input id="akName" placeholder="用途说明（如：好友-聊天）" maxlength="100" />
+        <div class="hl-form-row">
+          <label style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="akScopeChat" checked /> 对话(chat)
+          </label>
+          <button class="msg-btn" id="akCreate">➕ 生成 Key</button>
+          <span class="settings-status" id="akStatus"></span>
+        </div>
+      </div>
+      <div id="akNewKey" style="display:none;margin-bottom:10px;"></div>
+      <div id="akList"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 删除确认弹窗 -->
+<div class="modal-overlay" id="delModal">
+  <div class="modal">
+    <h3>🗑️ 确认删除文档</h3>
+    <div class="modal-info" id="delInfo"></div>
+    <div class="modal-warnings" id="delWarnings" style="display:none"></div>
+    <div class="modal-info kv">⚠️ 此操作会从向量库中永久移除该文档的全部知识块，<b>不可恢复</b>。</div>
+    <div class="modal-actions">
+      <button class="modal-btn cancel" id="delCancel">↩️ 取消（保留）</button>
+      <button class="modal-btn danger" id="delConfirm">🗑️ 确认删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- 应用设置 + API Key 管理弹窗（从头部 🔑 按钮打开）-->
+<div class="modal-overlay" id="apikeyModal">
+  <div class="modal modal-wide">
+    <h3>⚙️ 应用设置 + API Key</h3>
+    <div class="modal-info kv">所有应用配置统一在这里管理，修改后立即生效，无需改代码。</div>
+
+    <div class="settings-form">
+      <label>生成模型（如 deepseek-chat / qwen3.5:9b）</label>
+      <input id="setChatModel" placeholder="deepseek-chat" />
+      <label>生成后端（deepseek 或 ollama）</label>
+      <select id="setChatBackend">
+        <option value="deepseek">deepseek（云端 API）</option>
+        <option value="ollama">ollama（本地模型）</option>
+      </select>
+      <label>DeepSeek 接口地址</label>
+      <input id="setBaseUrl" placeholder="https://api.deepseek.com" />
+      <label>Ollama 地址</label>
+      <input id="setOllamaHost" placeholder="http://localhost:11434" />
+      <label>嵌入模型（向量化用）</label>
+      <input id="setEmbed" placeholder="shaw/dmeta-embedding-zh:latest" />
+      <label>Tavily 联网搜索 Key（知识库搜不到时联网兜底，免费 1000 次/月，tavily.com 注册）</label>
+      <input id="setTavily" placeholder="tvly-xxxxxxxx" />
+      <div class="settings-actions">
+        <button class="msg-btn" id="settingsSave">💾 保存设置</button>
+        <button class="msg-btn" id="settingsTest">🔌 测试连接</button>
+        <span class="settings-status" id="settingsStatus"></span>
+      </div>
+      <div class="settings-current" id="settingsCurrent"></div>
+    </div>
+
+    <div class="modal-info kv" style="margin-top:12px;">🔑 API Key 是云端 AI 接口凭证，只保存在本机，请妥善保管。</div>
+    <div class="apikey-panel" style="display:block;">
+      <div class="kp-row">
+        <label id="apikeyCurrentState">当前状态：加载中…</label>
+        <input id="apikeyInput" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+      <div class="kp-row">
+        <button class="msg-btn" id="apikeySave">🔑 保存 Key</button>
+        <button class="msg-btn danger" id="apikeyClear">🗑️ 清除 Key</button>
+        <span class="settings-status" id="apikeyStatus"></span>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="modal-btn cancel" id="apikeyClose">↩️ 关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- 管理令牌（阶段 0 安全兜底）：请求自动带 X-Admin-Token，401 时提示输入 ----
+// 令牌 = 项目根目录 .env 里的 ADMIN_TOKEN，首次访问管理功能时输入后保存在浏览器本地
+(function () {
+  const KEY = "rag_admin_token";
+  const origFetch = window.fetch.bind(window);
+  const withToken = (url, init) => {
+    const token = localStorage.getItem(KEY);
+    if (!token) return origFetch(url, init);
+    const h = new Headers((init && init.headers) || {});
+    if (!h.has("X-Admin-Token")) h.set("X-Admin-Token", token);
+    return origFetch(url, Object.assign({}, init, { headers: h }));
+  };
+  window.fetch = (url, init) =>
+    withToken(url, init).then(res => {
+      if (res.status !== 401) return res;
+      localStorage.removeItem(KEY);  // 旧令牌无效，清掉后重输
+      const t = prompt("此操作需要管理令牌（项目根目录 .env 里的 ADMIN_TOKEN）：");
+      if (!t) return res;
+      localStorage.setItem(KEY, t.trim());
+      return withToken(url, init);
+    });
+})();
+
+const $ = id => document.getElementById(id);
+const avatar = $("avatar"), kbSizeEl = $("kbSize");
+const THEME_KEY = "rag_theme";
+const KB_KEY = "rag_current_kb";
+
+// ---- 当前知识库状态 ----
+let currentKb = localStorage.getItem(KB_KEY) || "";
+let kbList = [];          // [{key,name,avatar,desc,kb_size}]
+
+// ---- 返回聊天 ----
+$("homeBtn").onclick = () => { location.href = "/"; };
+
+// ---- 深色模式 ----
+function loadTheme() {
+  const dark = localStorage.getItem(THEME_KEY) === "dark";
+  if (dark) document.body.classList.add("dark");
+  $("themeBtn").textContent = dark ? "☀" : "🌙";
+}
+$("themeBtn").onclick = () => {
+  const dark = document.body.classList.toggle("dark");
+  localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  $("themeBtn").textContent = dark ? "☀" : "🌙";
+};
+loadTheme();
+
+function hint(msg) { console.log("[admin]", msg); }
+
+// ---- 删除确认弹窗（图形化，删除决定权完全交给用户）----
+let pendingDelete = null;   // {name, count, createdAt, kbName, warnings[], onConfirm}
+function openDeleteModal(info) {
+  const delInfo = $("delInfo");
+  let html = `<div style="font-weight:600;margin-bottom:4px;">${info.name}</div>`;
+  if (info.kbName) html += `<div class="kv">所在知识库：${info.kbName}</div>`;
+  if (info.count != null) html += `<div class="kv">知识块数量：${info.count} 块</div>`;
+  if (info.createdAt) html += `<div class="kv">入库时间：${info.createdAt}</div>`;
+  delInfo.innerHTML = html;
+  const warnEl = $("delWarnings");
+  if (info.warnings && info.warnings.length) {
+    warnEl.style.display = "block";
+    warnEl.innerHTML = '<div class="warn-title">🚨 AI 检测到该文档存在以下问题：</div>' +
+      info.warnings.slice(0, 8).map(w => `<div class="warn-item">• ${w}</div>`).join("") +
+      (info.warnings.length > 8 ? `<div class="warn-item">…还有 ${info.warnings.length - 8} 条</div>` : "");
+  } else {
+    warnEl.style.display = "none";
+    warnEl.innerHTML = '<div class="warn-title" style="color:var(--btn-success);">✅ 该文档未发现冲突问题，删除仅会移除其知识块。</div>';
+  }
+  pendingDelete = info;
+  $("delModal").classList.add("show");
+}
+$("delCancel").onclick = () => { $("delModal").classList.remove("show"); pendingDelete = null; };
+$("delModal").addEventListener("click", e => { if (e.target === $("delModal")) { $("delModal").classList.remove("show"); pendingDelete = null; } });
+$("delConfirm").onclick = async () => {
+  const info = pendingDelete;
+  if (!info) return;
+  const btn = $("delConfirm");
+  btn.disabled = true;
+  btn.textContent = "⏳ 删除中…";
+  try {
+    await info.onConfirm();
+    $("delModal").classList.remove("show");
+  } catch (err) {
+    alert("删除失败：" + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🗑️ 确认删除";
+    pendingDelete = null;
+  }
+};
+
+// ---- 知识库切换 ----
+async function loadKbs() {
+  try {
+    const r = await fetch("/api/kbs");
+    const d = await r.json();
+    kbList = d.kbs || [];
+    if (!currentKb || !kbList.find(k => k.key === currentKb)) currentKb = d.default;
+    localStorage.setItem(KB_KEY, currentKb);
+    renderKbSwitch();
+    applyKb();
+  } catch (err) {
+    console.error("后端未启动", err);
+  }
+}
+function renderKbSwitch() {
+  const box = $("kbSwitch");
+  box.innerHTML = "";
+  kbList.forEach(k => {
+    const chip = document.createElement("button");
+    chip.className = "kb-chip" + (k.key === currentKb ? " active" : "");
+    chip.innerHTML = `${k.avatar} ${k.name} <span class="chip-size">${k.kb_size}块</span>`;
+    chip.onclick = () => {
+      if (k.key === currentKb) return;
+      currentKb = k.key;
+      localStorage.setItem(KB_KEY, currentKb);
+      renderKbSwitch();
+      applyKb();
+      hint(`已切换到「${k.name}」`);
+    };
+    box.appendChild(chip);
+  });
+}
+function applyKb() {
+  const k = kbList.find(x => x.key === currentKb);
+  if (!k) return;
+  avatar.textContent = k.avatar || "📚";
+  $("name").textContent = "知识库管理" + (k.key === "master" ? "" : " · " + k.name);
+  $("sub").textContent = k.desc || "";
+  refreshKbData();
+}
+
+async function refreshKbData() {
+  kbSizeEl.textContent = "-";
+  $("healthBadge").textContent = ""; $("healthBadge").className = "health-badge";
+  loadSources();
+  loadStats();
+}
+
+// ---- 文档上传（上传到当前选中的库）----
+$("adminUploadBtn").onclick = () => $("adminFileInput").click();
+$("adminFileInput").onchange = () => {
+  const f = $("adminFileInput").files && $("adminFileInput").files[0];
+  if (!f) return;
+  $("adminFileInput").value = "";
+  uploadDoc(f);
+};
+async function uploadDoc(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("kb", currentKb);
+  hint("正在上传并入库…");
+  try {
+    const res = await fetch("/api/upload?kb=" + encodeURIComponent(currentKb), { method: "POST", body: fd });
+    const d = await res.json();
+    if (d.ok) {
+      const replaced = d.replaced ? `（整体替换旧版，删除 ${d.removed} 块）` : "";
+      let msg = `文档《${d.file}》已入库：新增 ${d.added} 块${replaced}，知识库现有 ${d.kb_size} 块。`;
+      if (d.check) {
+        const c = d.check;
+        const simN = c.conflicts_total || (c.conflicts ? c.conflicts.length : 0) || 0;
+        const warnN = c.ai_warnings ? c.ai_warnings.length : 0;
+        if (warnN > 0) {
+          msg += `\n🚨 AI确认矛盾 ${warnN} 处：`;
+          c.ai_warnings.slice(0,3).forEach(w => { msg += `\n  • 新文档："${w.new_chunk.slice(0,40)}..." vs 已有(${w.existing_source})："${w.existing_chunk.slice(0,40)}..." → ${w.reason}`; });
+        } else if (simN > 0) {
+          msg += `\nℹ️ 有 ${simN} 处内容与已有文档高度相似（主题可能重叠）。`;
+        }
+        if (warnN === 0 && simN === 0 && (!c.rule_issues || c.rule_issues.length === 0)) {
+          msg += "\n✅ 未检测到冲突或问题。";
+        }
+      }
+      alert(msg);
+      kbSizeEl.textContent = d.kb_size;
+      loadSources(); loadStats(); loadLedger(); renderKbSwitch();
+      hint("上传成功");
+    } else { alert("上传失败：" + (d.error || "未知错误")); }
+  } catch (err) { alert("上传出错：" + err.message); }
+}
+
+// ---- 管理面板标签切换 ----
+document.querySelectorAll(".kb-tab").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".kb-tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".kb-tab-content").forEach(c => c.style.display = "none");
+    $("tab-" + tab).style.display = "block";
+    if (tab === "stats") loadStats();
+    if (tab === "ledger") loadLedger();
+    if (tab === "hl") loadHighlights();
+    if (tab === "profile") loadProfile();
+    if (tab === "apikey") loadApiKeys();
+  };
+});
+
+async function loadSources() {
+  try {
+    const res = await fetch("/api/sources?kb=" + encodeURIComponent(currentKb));
+    const d = await res.json();
+    kbSizeEl.textContent = d.kb_size;
+    const kbList = $("kbList");
+    if (!d.sources || !d.sources.length) { kbList.innerHTML = '<div class="kb-empty">知识库为空，点 📄 上传文档</div>'; return; }
+    kbList.innerHTML = "";
+    for (const s of d.sources) {
+      const row = document.createElement("div");
+      row.className = "kb-item";
+      const nm = document.createElement("span");
+      nm.className = "src-name";
+      nm.textContent = s.source;
+      nm.title = `入库: ${s.first_at || "未知"}`;
+      const cnt = document.createElement("span");
+      cnt.className = "src-count";
+      cnt.textContent = s.count + " 块";
+      const del = document.createElement("button");
+      del.className = "kb-del";
+      del.textContent = "删除";
+      del.onclick = (e) => {
+        e.stopPropagation();
+        // 图形化确认弹窗，删除决定权交给用户
+        openDeleteModal({
+          name: s.source,
+          count: s.count,
+          createdAt: s.first_at,
+          kbName: $("name").textContent,
+          onConfirm: async () => {
+            const r = await fetch("/api/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({source: s.source, kb: currentKb}) });
+            const d2 = await r.json();
+            if (d2.ok) {
+              kbSizeEl.textContent = d2.kb_size;
+              loadSources(); loadStats(); loadLedger(); renderKbSwitch();
+              hint(`已删除「${d2.source}」（${d2.removed} 块）`);
+            } else { throw new Error(d2.error || "未知错误"); }
+          }
+        });
+      };
+      row.appendChild(nm); row.appendChild(cnt); row.appendChild(del);
+      row.onclick = async (e) => {
+        if (e.target === del) return;
+        const existing = row.nextElementSibling;
+        if (existing && existing.classList.contains("doc-preview")) { existing.remove(); return; }
+        try {
+          nm.textContent = s.source + " 加载中…";
+          const r = await fetch("/api/source/" + encodeURIComponent(s.source) + "?kb=" + encodeURIComponent(currentKb));
+          const dd = await r.json();
+          nm.textContent = s.source;
+          if (dd.ok) {
+            const preview = document.createElement("div");
+            preview.className = "doc-preview";
+            preview.innerHTML = dd.chunks.map((c, i) =>
+              `<div class="doc-preview-chunk"><strong>#${i+1}</strong> ${c.text.replace(/</g,"&lt;")}</div>`
+            ).join("");
+            row.insertAdjacentElement("afterend", preview);
+          }
+        } catch(err) { nm.textContent = s.source; }
+      };
+      kbList.appendChild(row);
+    }
+  } catch (err) { $("kbList").innerHTML = '<div class="kb-empty">加载失败：' + err.message + '</div>'; }
+}
+
+async function loadStats() {
+  try {
+    const r = await fetch("/api/kb/stats?kb=" + encodeURIComponent(currentKb));
+    const d = await r.json();
+    kbSizeEl.textContent = d.kb_size;
+    const badge = $("healthBadge");
+    if (d.health) {
+      badge.textContent = d.health === "GOOD" ? "良好" : (d.health === "FAIR" ? "一般" : "需关注");
+      badge.className = "health-badge " + d.health;
+    } else { badge.textContent = ""; badge.className = "health-badge"; }
+    const el = $("kbStats");
+    if (!d.kb_size) { el.innerHTML = '<div class="kb-empty">知识库为空</div>'; return; }
+    el.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-val">${d.kb_size}</div><div class="stat-label">总块数</div></div>
+        <div class="stat-card"><div class="stat-val">${d.sources}</div><div class="stat-label">来源数</div></div>
+        <div class="stat-card"><div class="stat-val">${d.avg_len}</div><div class="stat-label">平均块长</div></div>
+        <div class="stat-card"><div class="stat-val">${d.dup_rate}%</div><div class="stat-label">重复率</div></div>
+        <div class="stat-card"><div class="stat-val">${d.issues}</div><div class="stat-label">规则问题</div></div>
+        <div class="stat-card"><div class="stat-val">${d.min_len}-${d.max_len}</div><div class="stat-label">块长范围</div></div>
+      </div>
+      <div class="kb-tip">健康状态：${d.health === "GOOD" ? "✅ 良好" : d.health === "FAIR" ? "⚠️ 一般" : "🚨 需要关注"}</div>
+    `;
+  } catch(err) { $("kbStats").innerHTML = '<div class="kb-empty">加载失败：' + err.message + '</div>'; }
+}
+
+async function loadLedger() {
+  const el = $("ledgerList");
+  el.innerHTML = '<div class="ledger-empty">加载中…</div>';
+  try {
+    const r = await fetch("/api/kb-docs");
+    const d = await r.json();
+    if (!d.ok || !d.docs || !d.docs.length) { el.innerHTML = '<div class="ledger-empty">台账为空（上传文档后自动记录）</div>'; return; }
+    const kbNames = {};
+    kbList.forEach(k => kbNames[k.key] = k.name);
+    let html = "";
+    d.docs.forEach(doc => {
+      const kbName = kbNames[doc.kb_key] || doc.kb_name || doc.kb_key;
+      const time = (doc.updated_at || "").replace("T", " ").slice(0, 19);
+      const status = doc.status === "active"
+        ? '<span class="lg-status active">在用</span>'
+        : '<span class="lg-status removed">已删</span>';
+      html += `<div class="ledger-row">
+        <span class="lg-kb">${kbName}</span>
+        <span class="lg-file" title="${doc.filename}">${doc.filename}</span>
+        <span class="lg-count">${doc.chunk_count} 块</span>
+        <span class="lg-time">${time}</span>${status}
+      </div>`;
+    });
+    el.innerHTML = html;
+  } catch (err) { el.innerHTML = '<div class="ledger-empty">加载失败：' + err.message + '</div>'; }
+}
+
+// ---- 高亮知识库 ----
+let hlEditId = null;
+let hlCategories = [];
+async function loadHighlights() {
+  const el = $("hlList");
+  el.innerHTML = '<div class="ledger-empty">加载中…</div>';
+  try {
+    const r = await fetch("/api/highlights");
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "未知错误");
+    hlCategories = d.categories || [];
+    const dl = $("hlCatList");
+    dl.innerHTML = hlCategories.map(c => `<option value="${c}"></option>`).join("");
+    const items = d.items || [];
+    if (!items.length) { el.innerHTML = '<div class="ledger-empty">还没有高亮条目，填上面表单添加第一条 ⭐</div>'; return; }
+    const LEVEL_MAP = { 5: "🔴", 4: "🟠", 3: "🟡", 2: "🟢", 1: "⚪" };
+    el.innerHTML = "";
+    items.forEach(h => {
+      const row = document.createElement("div");
+      row.className = "hl-item";
+      const tagsHtml = h.tags ? `<span class="hl-item-tags">🏷️ ${h.tags}</span>` : "";
+      row.innerHTML = `
+        <div class="hl-item-head">
+          <span class="hl-item-level">${LEVEL_MAP[h.level] || ""}${h.level}</span>
+          <span class="hl-item-title">${esc(h.title || "")}</span>
+          <span class="hl-item-cat">${esc(h.category || "通用")}</span>
+          ${tagsHtml}
+        </div>
+        <div class="hl-item-content">${esc(h.content || "")}</div>
+        ${h.source ? `<div class="hl-item-src">📎 来源：${esc(h.source)}</div>` : ""}
+        <div class="hl-item-actions">
+          <button class="msg-btn" data-edit="${h.id}">✏️ 编辑</button>
+          <button class="msg-btn danger" data-del="${h.id}">🗑️ 删除</button>
+        </div>`;
+      row.querySelector("[data-edit]").onclick = () => startHlEdit(h);
+      row.querySelector("[data-del]").onclick = () => deleteHl(h.id, h.title);
+      el.appendChild(row);
+    });
+  } catch (err) { el.innerHTML = '<div class="ledger-empty">加载失败：' + err.message + '</div>'; }
+}
+function esc(s) { const div = document.createElement("div"); div.textContent = (s == null ? "" : String(s)); return div.innerHTML; }
+function startHlEdit(h) {
+  hlEditId = h.id;
+  $("hlTitle").value = h.title || "";
+  $("hlContent").value = h.content || "";
+  $("hlCategory").value = h.category || "通用";
+  $("hlTags").value = h.tags || "";
+  $("hlLevel").value = String(h.level || 3);
+  $("hlSource").value = h.source || "";
+  $("hlSave").textContent = "💾 更新";
+  $("hlSave").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function resetHlForm() {
+  hlEditId = null;
+  $("hlTitle").value = ""; $("hlContent").value = "";
+  $("hlCategory").value = ""; $("hlTags").value = "";
+  $("hlLevel").value = "3"; $("hlSource").value = "";
+  $("hlSave").textContent = "➕ 保存";
+}
+$("hlSave").onclick = async () => {
+  const title = $("hlTitle").value.trim();
+  const content = $("hlContent").value.trim();
+  if (!title && !content) return hint("请至少填写标题或内容");
+  const body = {
+    title, content,
+    category: $("hlCategory").value.trim() || "通用",
+    tags: $("hlTags").value.trim(),
+    level: parseInt($("hlLevel").value, 10) || 3,
+    source: $("hlSource").value.trim(),
+  };
+  $("hlSave").disabled = true;
+  try {
+    let r;
+    if (hlEditId) {
+      r = await fetch("/api/highlights/" + hlEditId, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    } else {
+      r = await fetch("/api/highlights", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    }
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "保存失败");
+    resetHlForm();
+    loadHighlights();
+    hint(hlEditId ? "✅ 已更新" : "✅ 已添加");
+  } catch (err) { hint("保存失败：" + err.message); }
+  $("hlSave").disabled = false;
+};
+function cancelHlEdit() { resetHlForm(); }
+async function deleteHl(id, title) {
+  if (!confirm(`确定删除高亮条目「${title || id}」？`)) return;
+  try {
+    const r = await fetch("/api/highlights/" + id, { method: "DELETE" });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "删除失败");
+    loadHighlights();
+    hint("✅ 已删除");
+  } catch (err) { hint("删除失败：" + err.message); }
+}
+
+// ---- 我的档案 ----
+async function loadProfile() {
+  const el = $("pfList");
+  el.innerHTML = '<div class="history-empty">加载中…</div>';
+  try {
+    const r = await fetch("/api/profile");
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "加载失败");
+    const items = d.items || [];
+    if (!items.length) {
+      el.innerHTML = '<div class="history-empty">还没有档案项，填上面表单添加（如 性格 / 背景 / 目标）</div>';
+      return;
+    }
+    const VIS = { private: "🔒 私有", sensitive: "🛡️ 敏感" };
+    el.innerHTML = "";
+    items.forEach(p => {
+      const row = document.createElement("div");
+      row.className = "profile-item";
+      row.innerHTML = `
+        <div class="profile-head">
+          <span class="profile-field">${esc(p.field || "")}</span>
+          <span class="profile-vis">${VIS[p.visibility] || p.visibility}</span>
+          <button class="msg-btn danger" data-pfdel="${esc(p.field || "")}">🗑️ 删除</button>
+        </div>
+        <div class="profile-content">${esc(p.content || "")}</div>
+        <div class="profile-src">更新：${(p.updated_at || "").replace("T", " ").slice(0, 19)}</div>`;
+      row.querySelector("[data-pfdel]").onclick = () => deleteProfile(p.field);
+      el.appendChild(row);
+    });
+  } catch (err) { el.innerHTML = '<div class="history-empty">加载失败：' + err.message + '</div>'; }
+}
+$("pfSave").onclick = async () => {
+  const field = $("pfField").value.trim();
+  const content = $("pfContent").value.trim();
+  if (!field || !content) { $("pfStatus").textContent = "⚠️ 请填写档案项和内容"; return; }
+  const st = $("pfStatus");
+  st.textContent = "保存中…";
+  try {
+    const body = { field, content, visibility: $("pfVis").value };
+    const r = await fetch("/api/profile", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "保存失败");
+    $("pfField").value = ""; $("pfContent").value = "";
+    st.textContent = "✅ 已保存";
+    loadProfile();
+  } catch (err) { st.textContent = "保存失败：" + err.message; }
+};
+async function deleteProfile(field) {
+  if (!confirm(`确定删除档案项「${field}」？`)) return;
+  try {
+    const r = await fetch("/api/profile/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ field }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "删除失败");
+    loadProfile();
+    hint("✅ 已删除档案项");
+  } catch (err) { alert("删除失败：" + err.message); }
+}
+
+// ---- 对外 API 密钥管理 ----
+async function loadApiKeys() {
+  const el = $("akList");
+  el.innerHTML = '<div class="history-empty">加载中…</div>';
+  try {
+    const r = await fetch("/api/apikeys");
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "加载失败");
+    const keys = d.keys || [];
+    if (!keys.length) {
+      el.innerHTML = '<div class="history-empty">还没有 API 密钥，填上面表单生成一个（如给朋友一个 Key 通过接口了解你）</div>';
+      return;
+    }
+    const SCOPE_CN = { chat: "💬 对话" };
+    el.innerHTML = "";
+    keys.forEach(k => {
+      const row = document.createElement("div");
+      row.className = "profile-item";
+      const scopeTxt = (k.scopes || []).map(s => SCOPE_CN[s] || s).join("、") || "无";
+      const active = k.status === "active";
+      const lastUsed = k.last_used_at ? (k.last_used_at || "").replace("T", " ").slice(0, 19) : "从未使用";
+      row.innerHTML = `
+        <div class="profile-head">
+          <span class="profile-field">🔑 ${esc(k.name || "未命名")}</span>
+          <span style="font-size:11px;color:var(--text-muted);font-family:monospace;">${esc(k.key_prefix || "")}****</span>
+          <span class="profile-vis">${active ? "🟢 启用" : "⭕ 禁用"}</span>
+          <button class="msg-btn" data-aktoggle="${k.id}">${active ? "⏸ 禁用" : "▶ 启用"}</button>
+          <button class="msg-btn danger" data-akdel="${k.id}">🗑️ 删除</button>
+        </div>
+        <div class="profile-src">权限：${scopeTxt} ｜ 创建：${(k.created_at || "").replace("T", " ").slice(0, 16)} ｜ 最近使用：${lastUsed}</div>`;
+      row.querySelector("[data-aktoggle]").onclick = () => toggleApiKey(k.id);
+      row.querySelector("[data-akdel]").onclick = () => deleteApiKey(k.id, k.name);
+      el.appendChild(row);
+    });
+  } catch (err) { el.innerHTML = '<div class="history-empty">加载失败：' + err.message + '</div>'; }
+}
+
+$("akCreate").onclick = async () => {
+  const name = $("akName").value.trim();
+  const st = $("akStatus");
+  if (!name) { st.textContent = "⚠️ 请填写用途说明"; return; }
+  st.textContent = "生成中…";
+  try {
+    const scopes = $("akScopeChat").checked ? ["chat"] : [];
+    const r = await fetch("/api/apikeys", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name, scopes }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "生成失败");
+    const k = d.key;
+    const box = $("akNewKey");
+    box.style.display = "block";
+    box.innerHTML = `
+      <div class="kb-tip" style="background:var(--danger-bg);border:1px solid var(--danger-border);padding:8px 10px;border-radius:8px;">
+        ⚠️ <b>Key 仅显示这一次，关闭后无法再查看</b>
+        <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
+          <input id="akCopyBox" readonly value="${esc(k.key || "")}" style="flex:1;font-family:monospace;font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--chat-bg);color:var(--text);" />
+          <button class="msg-btn" id="akCopyBtn">📋 复制</button>
+        </div>
+        <div style="font-size:11px;margin-top:6px;color:var(--text-muted);">
+          调用方式：<code>curl -X POST http://127.0.0.1:8000/api/v1/chat -H "Authorization: Bearer ${esc(k.key_prefix || "")}..." -H "Content-Type: application/json" -d '{"message":"你好"}'</code>
+        </div>
+      </div>`;
+    $("akCopyBtn").onclick = () => {
+      $("akCopyBox").select();
+      document.execCommand("copy");
+      $("akCopyBtn").textContent = "✅ 已复制";
+    };
+    $("akName").value = "";
+    st.textContent = "✅ 已生成";
+    loadApiKeys();
+  } catch (err) { st.textContent = "生成失败：" + err.message; }
+};
+
+async function toggleApiKey(id) {
+  try {
+    const r = await fetch(`/api/apikeys/${id}/toggle`, { method: "POST" });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "操作失败");
+    hint(d.status === "active" ? "✅ 已启用" : "⏸ 已禁用");
+    loadApiKeys();
+  } catch (err) { alert("操作失败：" + err.message); }
+}
+async function deleteApiKey(id, name) {
+  if (!confirm(`确定删除 API 密钥「${name}」？删除后立即失效，无法恢复。`)) return;
+  try {
+    const r = await fetch(`/api/apikeys/${id}`, { method: "DELETE" });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "删除失败");
+    hint("✅ 已删除");
+    loadApiKeys();
+  } catch (err) { alert("删除失败：" + err.message); }
+}
+
+// ---- 应用设置 ----
+async function loadSettings() {
+  const st = $("settingsStatus");
+  st.textContent = "加载中…";
+  try {
+    const r = await fetch("/api/settings");
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "加载失败");
+    const cur = d.effective || {};
+    $("setChatModel").value = cur.chat_model || "";
+    $("setChatBackend").value = cur.chat_backend || "deepseek";
+    $("setBaseUrl").value = cur.deepseek_base_url || "";
+    $("setOllamaHost").value = cur.ollama_host || "";
+    $("setEmbed").value = cur.embed_model || "";
+    $("setTavily").value = cur.tavily_api_key || "";
+    const cEl = $("settingsCurrent");
+    cEl.innerHTML = `<strong>当前生效配置：</strong><br>
+      模型：${esc(cur.chat_model || "-")}　后端：${esc(cur.chat_backend || "-")}<br>
+      DeepSeek 地址：${esc(cur.deepseek_base_url || "-")}<br>
+      API Key：${esc((d.current && d.current.deepseek_api_key) || "未设置")}（点右上角 🔑 管理）<br>
+      Ollama：${esc(cur.ollama_host || "-")}　嵌入模型：${esc(cur.embed_model || "-")}<br>
+      Tavily 联网 Key：${esc(cur.tavily_api_key || "未设置（联网兜底关闭）")}`;
+    st.textContent = "";
+  } catch (err) { st.textContent = "加载失败：" + err.message; }
+}
+
+// ---- API Key 独立管理（弹窗）----
+async function refreshApikeyState() {
+  try {
+    const r = await fetch("/api/settings");
+    const d = await r.json();
+    const saved = (d.current && d.current.deepseek_api_key) || "";
+    $("apikeyCurrentState").textContent = saved
+      ? "当前状态：已设置（sk-****" + saved.slice(-4) + "）"
+      : "当前状态：未设置（对话需先填写 Key）";
+    return saved;
+  } catch (e) {
+    $("apikeyCurrentState").textContent = "当前状态：获取失败";
+    return "";
+  }
+}
+$("apikeyBtn").onclick = async () => {
+  $("apikeyInput").value = "";
+  $("apikeyStatus").textContent = "";
+  $("apikeyStatus").className = "settings-status";
+  loadSettings();            // 加载设置表单
+  await refreshApikeyState(); // 加载 API Key 状态
+  $("apikeyModal").classList.add("show");
+};
+$("apikeyClose").onclick = () => $("apikeyModal").classList.remove("show");
+$("apikeyModal").addEventListener("click", ev => { if (ev.target === $("apikeyModal")) $("apikeyModal").classList.remove("show"); });
+
+$("apikeySave").onclick = async () => {
+  const st = $("apikeyStatus");
+  const key = $("apikeyInput").value.trim();
+  if (!key) { st.textContent = "请输入新的 API Key"; st.className = "settings-status err"; return; }
+  st.textContent = "保存中…";
+  try {
+    const r = await fetch("/api/settings", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ deepseek_api_key: key }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "保存失败");
+    $("apikeyInput").value = "";
+    st.textContent = "✅ API Key 已更新并生效";
+    st.className = "settings-status ok";
+    await refreshApikeyState();
+    if (typeof loadSettings === "function") loadSettings();
+  } catch (err) {
+    st.textContent = "保存失败：" + err.message;
+    st.className = "settings-status err";
+  }
+};
+$("apikeyClear").onclick = async () => {
+  if (!confirm("确定清除已保存的 API Key？清除后将无法调用 AI 接口（需重新填写）。")) return;
+  const st = $("apikeyStatus");
+  st.textContent = "清除中…";
+  try {
+    const r = await fetch("/api/settings", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ deepseek_api_key: "" }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "清除失败");
+    $("apikeyInput").value = "";
+    st.textContent = "✅ 已清除 API Key";
+    st.className = "settings-status ok";
+    await refreshApikeyState();
+    if (typeof loadSettings === "function") loadSettings();
+  } catch (err) {
+    st.textContent = "清除失败：" + err.message;
+    st.className = "settings-status err";
+  }
+};
+
+function _settingsBody(withTest) {
+  const body = { chat_model: $("setChatModel").value.trim() || null };
+  body.chat_backend = $("setChatBackend").value || null;
+  body.deepseek_base_url = $("setBaseUrl").value.trim() || null;
+  body.ollama_host = $("setOllamaHost").value.trim() || null;
+  body.embed_model = $("setEmbed").value.trim() || null;
+  // Tavily 联网搜索 Key（含 **** 的脱敏值后端会自动跳过，不误覆盖）
+  body.tavily_api_key = $("setTavily").value.trim() || null;
+  // API Key 只在独立面板管理，普通保存不触碰
+  if (withTest) body.test_question = $("setChatModel").value.trim() ? "你好" : "你好";
+  return body;
+}
+$("settingsSave").onclick = async () => {
+  const st = $("settingsStatus");
+  st.textContent = "保存中…";
+  try {
+    const r = await fetch("/api/settings", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(_settingsBody(false)) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "保存失败");
+    st.textContent = "✅ 已保存并生效";
+    st.className = "settings-status ok";
+    loadSettings();
+  } catch (err) {
+    st.textContent = "保存失败：" + err.message;
+    st.className = "settings-status err";
+  }
+};
+$("settingsTest").onclick = async () => {
+  const st = $("settingsStatus");
+  st.textContent = "测试连接中…";
+  try {
+    // 先保存（保证测试用的是最新值），再触发测试
+    const r = await fetch("/api/settings", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(_settingsBody(true)) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "测试失败");
+    if (d.test) {
+      st.textContent = d.test.ok ? "✅ 连接成功" : "❌ 连接失败：" + (d.test.msg || "");
+      st.className = d.test.ok ? "settings-status ok" : "settings-status err";
+    }
+    if (d.reload_msg) st.textContent += "（" + d.reload_msg + "）";
+    loadSettings();
+  } catch (err) {
+    st.textContent = "测试失败：" + err.message;
+    st.className = "settings-status err";
+  }
+};
+
+$("validateBtn").onclick = async () => {
+  const btn = $("validateBtn");
+  const reportEl = $("validateReport");
+  btn.disabled = true;
+  btn.textContent = "⏳ 正在校验…（AI核查可能需要30秒）";
+  reportEl.innerHTML = '<div class="kb-empty">正在运行三层校验…</div>';
+  try {
+    const r = await fetch("/api/validate?kb=" + encodeURIComponent(currentKb) + "&sample_ratio=0.1&golden_top_k=5", { method: "POST" });
+    const d = await r.json();
+    let html = '<div class="validate-report">';
+    if (d.summary) {
+      const s = d.summary;
+      const color = s.overall_status === "PASS" ? "var(--btn-success)" : "var(--btn-warn)";
+      html += `<div style="font-size:13px;font-weight:600;color:${color};margin-bottom:6px;">状态：${s.overall_status}</div>`;
+      html += `<div class="kb-tip">${s.advice}</div>`;
+    }
+    if (d.rule_check) {
+      html += '<div class="validate-section"><h4>📋 规则检查</h4>';
+      if (d.rule_check.issues_count === 0) html += '<div class="validate-ok">✅ 全部通过</div>';
+      else {
+        d.rule_check.issues.slice(0,10).forEach(i => { html += `<div class="validate-issue">[${i.source}] ${i.problems.join(",")} — "${i.text.slice(0,40)}..."</div>`; });
+        if (d.rule_check.issues_count > 10) html += `<div class="validate-issue">…还有 ${d.rule_check.issues_count - 10} 个</div>`;
+      }
+      html += '</div>';
+    }
+    if (d.ai_fact_check) {
+      html += '<div class="validate-section"><h4>🤖 AI 事实核查</h4>';
+      if (d.ai_fact_check.skipped) html += `<div class="validate-issue">${d.ai_fact_check.reason}</div>`;
+      else {
+        html += `<div class="kb-tip">抽样 ${d.ai_fact_check.sampled} 条，OK ${d.ai_fact_check.ok_count} 条，存疑 ${d.ai_fact_check.suspect_count} 条</div>`;
+        d.ai_fact_check.results.filter(r => r.verdict !== "ok").slice(0,8).forEach(r => {
+          html += `<div class="validate-issue">[${r.source}] ${r.verdict}: ${r.reason}</div>`;
+        });
+      }
+      html += '</div>';
+    }
+    if (d.golden_test) {
+      html += '<div class="validate-section"><h4>🎯 金标问题测试</h4>';
+      html += `<div class="kb-tip">命中率: ${d.golden_test.hit_rate*100}% (${d.golden_test.hit_count}/${d.golden_test.total})</div>`;
+      d.golden_test.results.forEach(r => {
+        html += `<div class="validate-issue">${r.hit ? "✅" : "❌"} ${r.question} → ${r.hit ? "命中" : "未命中"}</div>`;
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+    reportEl.innerHTML = html;
+  } catch(err) { reportEl.innerHTML = '<div class="kb-empty">校验失败：' + err.message + '</div>'; }
+  btn.disabled = false;
+  btn.textContent = "🔍 重新校验";
+};
+
+// ---- 初始化 ----
+function init() {
+  loadKbs();
+}
+init();
+</script>
+</body>
+</html>
