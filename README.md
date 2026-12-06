@@ -7,7 +7,7 @@
 <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white">
 <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.136-009688?logo=fastapi&logoColor=white">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-stdio%2FHTTP-6E56CF">
-<img alt="tests" src="https://img.shields.io/badge/tests-60%2B-success">
+<img alt="tests" src="https://img.shields.io/badge/tests-653-success">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -82,7 +82,7 @@ Kaelo 的做法是把这三件事写进程序，而不是写进提示词：
 | 后台任务 | `app/jobs.py` | 28 KB | 边聊边做：worker 互斥、任务传话、状态查询 |
 | 评测 | `app/evals.py` | 17 KB | 金标问题回归，防止改动把效果改坏 |
 
-工具集 20+：`gui` `gui_dialogs` `windows` `shell` `adb` `office` `web` `obsidian` `kb` `memory` `plan` `subagent` `supervise` `verify` `security` `mcp_tools`。
+工具集 69 个（16 个工具模块）：`gui` `gui_dialogs` `windows` `shell` `adb` `office` `web` `obsidian` `kb` `memory` `plan` `subagent` `supervise` `verify` `security` `mcp_tools`。
 
 ---
 
@@ -153,7 +153,7 @@ ADMIN_TOKEN=                    # 管理接口令牌；未配置时管理接口�
 │   ├── memory.py           # 长期记忆
 │   ├── evals.py            # 评测
 │   └── ...
-├── tests/                  # 48 个 pytest 文件：GUI 里程碑、循环可靠性、提示词注入、权限
+├── tests/                  # 52 个 pytest 文件：GUI 里程碑、循环可靠性、提示词注入、权限
 ├── scripts/                # 维护脚本 + 13 个端到端验证脚本（评测、备份、体检）
 ├── web/                    # index.html（对话端）/ admin.html（管理后台）
 ├── data/                   # 知识库源文档（experience / knowledge / master）
@@ -165,7 +165,6 @@ ADMIN_TOKEN=                    # 管理接口令牌；未配置时管理接口�
 ├── docs/
 │   ├── 部署说明.md          # 面向非开发者的三步部署手册
 │   └── 项目说明.md          # 详细设计说明：知识库四库架构、检索策略、接口与表结构
-├── kaelo-deploy-v2.zip     # 一键部署包（与源码同源）
 └── LICENSE
 ```
 
