@@ -2,6 +2,8 @@
 
 > 一套跑在自己电脑上的 AI Agent：能开程序、点按钮、写文件、查知识库、跑命令，并在动手前先问人。
 > 定位不是"聊天机器人"，是**在本机替你干活的执行引擎**——模型负责决策，程序负责约束。
+>
+> **命名说明**：**Lazaxa** 是项目的母源名称；**Kaelo** 是提交 iCAN 大学生创新创业大赛时使用的打包版本名。二者是同一套代码，本仓库即母源。
 
 <p>
 <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white">
